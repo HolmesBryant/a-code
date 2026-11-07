@@ -1,9 +1,6 @@
 /**
  * HTML/CSS syntax definition file for Highlighter module.
- * This file is not strictly necessary because it is included as the default/fallback syntax.
- *
- *  @author Holmes Bryant <https://github.com/HolmesBryant>
- *  @license GPL-3.0
+ * This file is not strictly necessary because it is already included as the default/fallback syntax.
  */
 export default {
 	// css function argument

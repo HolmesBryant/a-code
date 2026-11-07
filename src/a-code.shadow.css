@@ -1,0 +1,42 @@
+:host {
+  --line-number-color: gray;
+  --wrap: pre;
+
+  color-scheme: light dark;
+  display: block;
+  max-width: 100%;
+  vertical-align: top;
+}
+
+:host([inline]) {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+section {
+  display: inline-grid;
+  gap: .5rem;
+  grid-template-columns: max-content 1fr;
+  width: 100%;
+}
+
+:host([inline]) section {
+  display: block;
+}
+
+#content {
+  font-family: "Courier New", monospace;
+  tab-size: var(--indent);
+  white-space: var(--wrap);
+  overflow: auto;
+  outline: none;
+  text-align: left;
+}
+
+#line-numbers {
+  color: var(--line-number-color);
+  font-family: "Courier New", monospace;
+  white-space: pre;
+  text-align: right;
+  user-select: none;
+}

@@ -1,19 +1,39 @@
 {
   "name": "a-code",
-  "version": "1.0.0",
   "description": "A web component that displays code snippets with optional syntax-highlighting",
+  "version": "2.1",
+  "license": "GPL-3.0-or-later",
+  "author": "Holmes Bryant <webmaastaa@gmail.com>",
+  "homepage": "https://github.com/HolmesBryant/a-code",
   "type": "module",
-  "main": "a-code.js",
-  "scripts": {
-    "dev": "vite",
-    "test": "tests/tests.js",
-    "build": "rollup -c"
+  "main": "./dist/a-code.min.js",
+  "module": "./dist/a-code.min.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/HolmesBryant/a-code.git"
   },
-  "author": "Holmes Bryant <https://github.com/HolmesBryant>",
-  "license": "GPL",
+  "keywords": [
+    "module",
+    "component"
+  ],
+  "exports": {
+    ".": "./dist/a-code.min.js",
+    "./src/a-code.js": "./src/a-code.js"
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "bugs": {
+    "url": "https://github.com/HolmesBryant/a-code/issues"
+  },
+  "scripts": {
+    "build": "rollup -c",
+    "dev": "reload"
+  },
   "devDependencies": {
-    "@rollup/plugin-terser": "^0.4.4",
-    "rollup": "^4.30.1",
-    "vite": "^6.4.1"
+    "@rollup/plugin-node-resolve": "latest",
+    "@rollup/plugin-terser": "latest",
+    "rollup": "latest"
   }
 }

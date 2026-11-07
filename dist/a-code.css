@@ -1,9 +1,12 @@
+
+/* Example CSS to style a-code from light DOM */
+
 a-code {
 	--line-number-color: gray;
  }
 
 a-code::part(section) {
-	background-color: var(--bg2-color);
+	background-color: black;
 	border-radius: .5rem;
 }
 

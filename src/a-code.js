@@ -2,8 +2,10 @@
  * @file a-code.js
  * @author Holmes Bryant <https://github.com/HolmesBryant>
  * @license GPL-3.0
- * @version 2.0.3
+ * @version 2.1
  */
+
+import styles from './a-code.shadow.css' with { type: 'css' };
 
 /**
  * A custom element that normalizes indentation and (optionally) provides syntax highlighting for code snippets.
@@ -11,7 +13,7 @@
  * @class ACode
  * @extends {HTMLElement}
  */
-export default class ACode extends HTMLElement {
+class ACode extends HTMLElement {
   // -- Attributes --
 
   /**
@@ -54,6 +56,17 @@ export default class ACode extends HTMLElement {
    * @private
    * @type {string}
    */
+
+  /**
+   * @private
+   * @type {boolean}
+   */
+  #rawMode = false;
+
+  /**
+   * @private
+   * @type {string}
+   */
   #wrap = 'pre';
 
   // -- Private --
@@ -63,6 +76,8 @@ export default class ACode extends HTMLElement {
    * @type {AbortController}
    */
   #abortController;
+
+  #connected = false;
 
   /**
    * @private
@@ -112,6 +127,7 @@ export default class ACode extends HTMLElement {
     "indent",
     "line-numbers",
     "palette",
+    "raw-mode",
     "wrap"
   ];
 
@@ -123,49 +139,6 @@ export default class ACode extends HTMLElement {
 
   static {
     this.template.innerHTML = `
-    <style>
-      :host {
-        --line-number-color: gray;
-        --wrap: pre;
-        display: block;
-        max-width: 100%;
-        vertical-align: top;
-      }
-
-      :host([inline]) {
-        display: inline-block;
-        vertical-align: middle;
-      }
-
-      section {
-        display: inline-grid;
-        gap: .5rem;
-        grid-template-columns: max-content 1fr;
-        width: 100%;
-      }
-
-      :host([inline]) section {
-        display: block;
-      }
-
-      #content {
-        font-family: "Courier New", monospace;
-        tab-size: var(--indent);
-        white-space: var(--wrap);
-        overflow: auto;
-        outline: none;
-        text-align: left;
-      }
-
-      #line-numbers {
-        color: var(--line-number-color);
-        font-family: "Courier New", monospace;
-        white-space: pre;
-        text-align: right;
-        user-select: none;
-      }
-    </style>
-
     <section part="section">
       <pre id="line-numbers" part="line-numbers"></pre>
       <pre id="content" part="content"><slot></slot></pre>
@@ -179,6 +152,7 @@ export default class ACode extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
+    this.shadowRoot.adoptedStyleSheets = [styles];
   }
 
   // --- Lifecycle ---
@@ -220,6 +194,10 @@ export default class ACode extends HTMLElement {
         if(this.highlighter) this.highlighter.setPalette(newval);
         this.#notify('palette', newval);
         break;
+      case 'raw-mode':
+        this.#rawMode = this.hasAttribute(attr);
+        if (this.#connected) this.#update();
+        break;
       case 'wrap':
         this.#wrap = newval;
         this.style.setProperty('--wrap', newval);
@@ -241,7 +219,7 @@ export default class ACode extends HTMLElement {
     this.#lineNumberElem = this.shadowRoot.querySelector("#line-numbers");
     this.#abortController = new AbortController();
     this.#observer = new MutationObserver(this.#update.bind(this));
-    const initialContent = this.#resetSpaces(this.#getContent());
+    const initialContent = this.resetSpaces(this.#getContent());
     this.#lastContent = initialContent;
     this.#contentNode.textContent = initialContent;
     this.indent = this.#indent;
@@ -253,6 +231,8 @@ export default class ACode extends HTMLElement {
       subtree: true,
       characterData: true
     });
+
+    this.#connected = true;
   }
 
   /**
@@ -275,6 +255,7 @@ export default class ACode extends HTMLElement {
     this.#palette = null;
     this.#contentNode = null;
     this.#lineNumberElem = null;
+    this.#connected = false;
   }
 
   // --- Private ---
@@ -321,7 +302,7 @@ export default class ACode extends HTMLElement {
       return val.replace(/\\\//g, "/");
     }
 
-    // Default fallback: get innerHTML and decode entities
+    // Default get innerHTML and decode entities
     return this.#convertHTML(this.innerHTML);
   }
 
@@ -371,33 +352,26 @@ export default class ACode extends HTMLElement {
    * @param {string} string - The code snippet to normalize.
    * @returns {string} The normalized code snippet.
    */
-  #resetSpaces(string) {
+  resetSpaces(string) {
     if (!string) return "";
 
-    // Standardize line breaks and trim empty start/end
     string = string.replace(/\r\n/g, '\n')
                    .replace(/^\n+/, '')
                    .trimEnd();
 
-    // Temporarily expand tabs to spaces to ensure accurate math
-    // Assuming 2 spaces per tab
     string = string.replace(/\t/g, '  ');
 
     const lines = string.split("\n");
 
-    // 3. Calculate the base indentation (from the first line)
-    // We count spaces to know exactly how much to strip from every line.
+    // Calculate the base indentation (from the first line)
     const firstLineMatch = lines[0].match(/^[ ]*/);
     const baseIndent = firstLineMatch ? firstLineMatch[0].length : 0;
 
     return lines.map(line => {
-      // 4. Strip the base indentation
+      // Strip the base indentation
       let cleanLine = line.replace(new RegExp(`^[ ]{0,${baseIndent}}`), '');
 
-      // 5. CRITICAL: Convert remaining leading spaces to tabs.
-      // This ensures the CSS `tab-size` (driven by your indent attribute)
-      // can actually resize the indentation dynamically.
-      // We use 1 space = 1 tab here to preserve the original component's behavior.
+      // Convert remaining leading spaces to tabs.
       return cleanLine.replace(/^[ ]+/g, (match) => '\t'.repeat(match.length));
     }).join("\n");
   }
@@ -452,7 +426,7 @@ export default class ACode extends HTMLElement {
     clearTimeout(this.#updateTimeout);
     this.#updateTimeout = setTimeout(() => {
       const rawContent = this.#getContent();
-      const newContent = this.#resetSpaces(rawContent);
+      const newContent = this.#rawMode ? rawContent : this.resetSpaces(rawContent);
       if (newContent === this.#lastContent) return;
       this.#lastContent = newContent;
       this.#contentNode.textContent = newContent;
@@ -542,6 +516,14 @@ export default class ACode extends HTMLElement {
   }
 
   /**
+   * Gets/Sets rawMode
+   * When rawMode === true, resetSpaces() isn't called.
+   * This is helpful, for instance, when aligning content of a-code with content of a textarea.
+   */
+  get rawMode() { return this.#rawMode }
+  set rawMode(value) { this.toggleAttribute('raw-mode', !!value) }
+
+  /**
    * Gets the code content.
    */
   get value() { return this.#getContent() }
@@ -554,7 +536,6 @@ export default class ACode extends HTMLElement {
     const newValue = val == null ? '' : String(val);
     if (this.#getContent() === newValue) return;
 
-    // Update the Source of Truth (Light DOM)
     // check if a textarea exists
     const child = this.firstElementChild;
     if (child && child.localName === 'textarea') {
@@ -563,8 +544,7 @@ export default class ACode extends HTMLElement {
       this.textContent = newValue;
     }
 
-    // Trigger the internal render/highlight loop
-    // Pass 0 to skip the debounce delay for immediate UI feedback
+    // skip the debounce delay
     this.#update(0);
 
     this.#notify('value', newValue);
@@ -595,7 +575,7 @@ const syntaxCache = new Map();
  *
  * @class Highlighter
  */
-export class Highlighter {
+class Highlighter {
   /** @private */ #syntax = null;
   /** @private */ #defs = {};
   /** @private */ #id;
@@ -627,16 +607,16 @@ export class Highlighter {
    * @private
    */
   #defaultPalette = new Map([
-    ["argument", "hsl(32, 93%, 66%)"],
+    ["argument", "light-dark(hsl(32, 93%, 40%), hsl(32, 93%, 66%))"],
     ["comment", "hsl(221, 12%, 69%)"],
     ["function", "hsl(210, 50%, 60%)"],
     ["keyword", "deeppink"],
-    ["number", "hsl(32, 93%, 50%)"],
+    ["number", "light-dark(hsl(32, 93%, 50%), orange)"],
     ["operator", "red"],
     ["property", "orchid"],
-    ["string", "hsl(114, 31%, 68%)"],
+    ["string", "light-dark(hsl(114, 31%, 40%), hsl(114, 31%, 68%))"],
     ["variable", "darkkhaki"],
-    ["tag", "indianred"],
+    ["tag", "light-dark(indianred, salmon)"],
   ]);
 
   /**
@@ -884,3 +864,5 @@ export class Highlighter {
 if (!customElements.get('a-code')) {
   customElements.define('a-code', ACode);
 }
+
+export { Highlighter, ACode as default };

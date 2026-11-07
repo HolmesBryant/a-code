@@ -90,28 +90,68 @@ If you are displaying HTML markup, the browser will try to parse it before a-cod
 
 ### Attributes
 
-| Attribute		|	Type				|	Default	|	Description																										|
-| :---------	| :---------- | :------ | :------------------------------------------------------------ |
-| highlight		|	String			|	html		| The syntax language to use.																		|
-| line-numbers|	Boolean			|	false		|	Displays line numbers in the gutter.													|
-| indent			|	Number			| 2				|	The tab size.																									|
-| wrap				|	String			|	pre			|	Controls text wrapping. Common values: pre, pre-wrap, nowrap.	|
-| inline			|	Boolean			|	false		|	Renders the component inline-block instead of block.					|
-| palette			|	JSON String |	null		|	A JSON string defining custom colors.													|
+#### highlight
+
+The syntax language to use.
+
+- Type: string
+- Default: html
+
+#### indent
+
+The tab size (sets css tab-size).
+
+- type: number
+- Default: 2
+
+#### inline
+
+Renders the component as inline-block instead of block
+
+- Type: boolean
+- Default: false
+
+#### line-numbers
+
+When true, displays line numbers in the gutter
+
+Type: boolean
+Default: false
+
+#### palette
+
+A JSON string defining a custom color palette
+
+Type: JSON string
+Default: null
+
+#### raw-mode
+
+When true, the component skips resetting/normalizing spaces whenever the code changes. This is useful when aligning/syncing a-code with a textarea for making code editors.
+
+Type: boolean
+Default: false
+
+
+#### wrap
+
+Controls text wrapping. Can take any value which is valid for css white-space.
+
+Type: string
+Default: "pre"
+
 
 ### Properties
 
 You can access and modify these properties on the DOM element using JavaScript.
 
-- **element.value (String):** Get or set the text content of the code block programmatically.
-
-- **element.highlight:** Gets/Sets syntax.
-
-- **element.inline:** Gets/Sets inline mode.
-
-- **element.indent:** Gets/Sets indentation.
-
-- **element.palette:** Gets/Sets the color palette (accepts a Map or Object).
+- **highlight {string}:** Gets/Sets syntax.
+- **indent {number}:** Gets/Sets indentation.
+- **inline {boolean}:** Gets/Sets inline mode.
+- **lineNumbers {boolean}: Shows/Hides line numbers.
+- **palette {Map | object}:** Gets/Sets the color palette.
+- **rawMode: {boolean}:** When true, component does not normalize/reset spaces when code changes.
+- **value {string}:** Get or set the text content of the code block programmatically.
 
 ## Examples
 
@@ -369,6 +409,7 @@ or creates ranges from a supplied RexExp or Array, and passes those ranges to [a
 The Highlight instance is then passed to the global [CSS:highlights static property](https://developer.mozilla.org/en-US/docs/Web/API/CSS/highlights_static).
 
 ## Changelog
+- v2.1 : Add raw mode and externalize component styles. The `raw-mode` option preserves code whitespace instead of normalizing it.
 
 - v2.0.3 : normalized tabs to two spaces instead of single space.
 
