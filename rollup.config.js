@@ -67,7 +67,7 @@ export default {
     },
     // Minified ES Module
     {
-      file: 'dist/a-code.js.min.js',
+      file: 'dist/a-code.min.js',
       format: 'es',
       plugins: [terser({
         output: { comments: false },
