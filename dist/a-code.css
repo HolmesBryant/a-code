@@ -35,9 +35,7 @@ a-code[inline] {
 
 a-code::part(section) {}
 a-code::part(line-numbers) {}
-a-code::part(content) {
-	/* margin: 0; */
-}
+a-code::part(content) {}
 
 /* Optional: Force dark mode when using a manual CSS class / data-attribute toggle */
 /*
