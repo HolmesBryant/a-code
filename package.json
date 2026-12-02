@@ -1,7 +1,7 @@
 {
   "name": "a-code",
   "description": "A web component that displays code snippets with optional syntax-highlighting",
-  "version": "2.1",
+  "version": "2.2",
   "license": "GPL-3.0-or-later",
   "author": "Holmes Bryant <webmaastaa@gmail.com>",
   "homepage": "https://github.com/HolmesBryant/a-code",

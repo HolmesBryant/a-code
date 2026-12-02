@@ -5,13 +5,12 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>A-Code Web Component</title>
 
+
+	<script type="module" src="dist/a-code.min.js"></script>
+	<!-- <script type="module" src="src/a-code.js"></script> -->
+
 	<script type="module" src="extra/a-bind.min.js"></script>
-
-	<!-- <script type="module" src="dist/a-code.min.js"></script> -->
-	<script type="module" src="src/a-code.js"></script>
-
 	<script type="module" src="extra/a-markdown.min.js"></script>
-
 	<script type="module" src="extra/a-tabset.min.js"></script>
 
 	<link rel="stylesheet" href="extra/styles.css">
@@ -28,12 +27,7 @@
 
 	<details id="readme">
 		<summary>README</summary>
-		<a-markdown
-      ghCodeBlocks
-      ghCompatibleHeaderId
-      ghMentions
-      tables
-      file="README.md"
+		<a-markdown highlight file="README.md"
       ></a-markdown>
 	</details>
 
@@ -43,7 +37,7 @@
 		<!-- HTML -->
 		<strong slot="title">HTML</strong>
 		<section slot="content">
-			<a-bindgroup model="#html-code" class="flex">
+			<a-bindgroup model="#html-code" class="flex space-around">
 				<!-- indent -->
 				<div class="flex column">
 					<label for="html-demo-indent">
@@ -53,10 +47,9 @@
 					<a-bind
 						property="indent">
 						<select id="html-demo-indent">
+							<option>.5</option>
 							<option>1</option>
 							<option>2</option>
-							<option>3</option>
-							<option>4</option>
 						</select>
 					</a-bind>
 				</div>
@@ -280,7 +273,7 @@
 		<!-- JAVASCRIPT -->
 		<strong slot="title">Javascript</strong>
 		<section slot="content">
-			<a-bindgroup model="#javascript-code" class="flex">
+			<a-bindgroup model="#javascript-code" class="flex space-around">
 
 				<!-- indent -->
 				<div class="flex column">
@@ -291,10 +284,9 @@
 					<a-bind
 						property="indent">
 						<select id="javascript-demo-indent">
+							<option>.5</option>
 							<option>1</option>
 							<option>2</option>
-							<option>3</option>
-							<option>4</option>
 						</select>
 					</a-bind>
 				</div>
@@ -455,7 +447,7 @@
 		<!-- PYTHON -->
 		<strong slot="title">Python</strong>
 		<section slot="content">
-			<a-bindgroup model="#python-code" class="flex">
+			<a-bindgroup model="#python-code" class="flex space-around">
 				<!-- indent -->
 				<div class="flex column">
 					<label for="python-demo-indent">
@@ -465,10 +457,9 @@
 					<a-bind
 						property="indent">
 						<select id="python-demo-indent">
+							<option>.5</option>
 							<option>1</option>
 							<option>2</option>
-							<option>3</option>
-							<option>4</option>
 						</select>
 					</a-bind>
 				</div>
@@ -664,7 +655,7 @@
 		<!-- PHP -->
 		<strong slot="title">PHP</strong>
 		<section slot="content">
-			<a-bindgroup model="#php-code" class="flex">
+			<a-bindgroup model="#php-code" class="flex space-around">
 				<!-- indent -->
 				<div class="flex column">
 					<label for="php-demo-indent">
@@ -674,10 +665,9 @@
 					<a-bind
 						property="indent">
 						<select id="php-demo-indent">
+							<option>.5</option>
 							<option>1</option>
 							<option>2</option>
-							<option>3</option>
-							<option>4</option>
 						</select>
 					</a-bind>
 				</div>

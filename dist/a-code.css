@@ -1,14 +1,53 @@
 
-/* Example CSS to style a-code from light DOM */
+/* ==========================================================================
+   a-code Example Theme
+   Drop this into your project stylesheet and adjust any values as needed.
+   ========================================================================== */
 
 a-code {
-	--line-number-color: gray;
- }
+  /* Respond automatically to OS light/dark preference
+     (change to `light` or `dark` to force a specific scheme) */
+  color-scheme: light dark;
+  background-color: light-dark(ghostwhite, black);
+  border-radius: .5rem;
 
-a-code::part(section) {
-	background-color: black;
-	border-radius: .5rem;
+  --indent: 1;
+  --line-number-color: gray;
+  --wrap: pre;
+
+  /* Syntax Color Palette */
+  --code-argument: light-dark(hsl(32, 93%, 40%), hsl(32, 93%, 66%));
+  --code-comment:  hsl(221, 12%, 69%);
+  --code-function: hsl(210, 50%, 60%);
+  --code-keyword:  deeppink;
+  --code-number:   light-dark(hsl(32, 93%, 50%), orange);
+  --code-operator: red;
+  --code-property: orchid;
+  --code-string:   light-dark(hsl(114, 31%, 40%), hsl(114, 31%, 68%));
+  --code-variable: darkkhaki;
+  --code-tag:      light-dark(indianred, salmon);
 }
 
+a-code[inline] {
+	border-radius: 4px;
+	padding: 0 .25rem;
+}
+
+a-code::part(section) {}
 a-code::part(line-numbers) {}
-a-code::part(content) {}
+a-code::part(content) {
+	/* margin: 0; */
+}
+
+/* Optional: Force dark mode when using a manual CSS class / data-attribute toggle */
+/*
+html.dark a-code,
+[data-theme="dark"] a-code {
+  color-scheme: dark;
+}
+
+html.light a-code,
+[data-theme="light"] a-code {
+  color-scheme: light;
+}
+*/

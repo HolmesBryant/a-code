@@ -2,7 +2,7 @@
  * @file a-code.js
  * @author Holmes Bryant <https://github.com/HolmesBryant>
  * @license GPL-3.0
- * @version 2.1
+ * @version 2.2
  */
 
 import styles from './a-code.shadow.css' with { type: 'css' };
@@ -10,118 +10,84 @@ import styles from './a-code.shadow.css' with { type: 'css' };
 /**
  * A custom element that normalizes indentation and (optionally) provides syntax highlighting for code snippets.
  *
+ * Themeable via CSS Custom Properties (`--code-argument`, `--code-comment`, `--code-function`,
+ * `--code-keyword`, `--code-number`, `--code-operator`, `--code-property`, `--code-string`,
+ * `--code-variable`, `--code-tag`) or via the `palette` attribute/property.
+ *
  * @class ACode
  * @extends {HTMLElement}
  */
 class ACode extends HTMLElement {
   // -- Attributes --
 
-  /**
-   * @private
-   * @type {boolean}
-   */
-  #edit = false;
+  /** @private @type {string|null} */
+  #file = null;
 
-  /**
-   * @private
-   * @type {string|boolean}
-   */
+  /** @private @type {'text'|'binary'} */
+  #fileType = 'text';
+
+  /** @private @type {string|boolean} */
   #highlight = false;
 
-  /**
-   * @private
-   * @type {boolean}
-   */
+  /** @private @type {boolean} */
   #inline = false;
 
-  /**
-   * @private
-   * @type {number}
-   */
+  /** @private @type {number} */
   #indent = 1;
 
-  /**
-   * @private
-   * @type {boolean}
-   */
+  /** @private @type {boolean} */
   #lineNumbers = false;
 
-  /**
-   * @private
-   * @type {Object|null}
-   */
+  /** @private @type {Object|string|null} */
   #palette = null;
 
-   /**
-   * @private
-   * @type {string}
-   */
-
-  /**
-   * @private
-   * @type {boolean}
-   */
+  /** @private @type {boolean} */
   #rawMode = false;
 
-  /**
-   * @private
-   * @type {string}
-   */
+  /** @private @type {string} */
   #wrap = 'pre';
 
   // -- Private --
 
-  /**
-   * @private
-   * @type {AbortController}
-   */
-  #abortController;
+  /** @private @type {AbortController|null} */
+  #abortController = null;
 
+  /** @private @type {boolean} */
   #connected = false;
 
-  /**
-   * @private
-   * @type {HTMLElement}
-   */
-  #contentNode;
+  /** @private @type {HTMLElement|null} */
+  #contentNode = null;
 
-  /**
-   * @private
-   * @type {string|null}
-   */
+  /** @private @type {string|null} */
   #lastContent = null;
 
-  /**
-   * @private
-   * @type {HTMLElement}
-   */
-  #lineNumberElem;
+  /** @private @type {HTMLElement|null} */
+  #lineNumberElem = null;
 
-  /**
-   * @private
-   * @type {MutationObserver}
-   */
-  #observer;
+  /** @private @type {MutationObserver|null} */
+  #observer = null;
 
-  /**
-   * @private
-   * @type {number}
-   */
+  /** @private @type {number} */
+  #updateId = 0;
+
+  /** @private @type {number|undefined} */
   #updateTimeout;
 
   // -- Public --
 
   /**
    * The highlighter instance used for syntax highlighting.
-   * @type {Highlighter}
+   * @type {Highlighter|null}
    */
-  highlighter;
+  highlighter = null;
 
   /**
    * Attributes to monitor for changes.
    * @type {string[]}
    */
   static observedAttributes = [
+    "file",
+    "file-type",
     "highlight",
     "inline",
     "indent",
@@ -146,9 +112,6 @@ class ACode extends HTMLElement {
   `;
   }
 
-  /**
-   * constructor
-   */
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -161,15 +124,23 @@ class ACode extends HTMLElement {
    * Called when one of the observed attributes changes.
    *
    * @param {string} attr - The name of the attribute that changed.
-   * @param {string} oldval - The previous value of the attribute.
-   * @param {string} newval - The new value of the attribute.
+   * @param {string|null} oldval - The previous value of the attribute.
+   * @param {string|null} newval - The new value of the attribute.
    */
   attributeChangedCallback(attr, oldval, newval) {
     if (oldval === newval) return;
 
     switch (attr) {
+      case 'file':
+        this.#file = newval;
+        if (this.#connected) this.#update();
+        break;
+      case 'file-type':
+        this.#fileType = newval ?? 'text';
+        if (this.#connected && this.#file) this.#update();
+        break;
       case "highlight":
-        newval = (newval === 'false') ? false : (newval === null || newval === '') ? 'html' : newval;
+        newval = (newval === null || newval === 'false') ? false : (newval === '') ? 'html' : newval;
         this.#highlight = newval;
         this.#highlightCode(newval);
         break;
@@ -178,12 +149,14 @@ class ACode extends HTMLElement {
         this.#inline = newval;
         this.#setInline(newval);
         break;
-      case "indent":
-        newval = parseFloat(newval);
+      case "indent": {
+        const parsed = parseFloat(newval);
+        newval = Number.isFinite(parsed) ? parsed : 1;
         this.#indent = newval;
-        this.style.setProperty("--indent", newval);
+        this.style.setProperty("--indent", String(newval));
         this.#notify('indent', newval);
         break;
+      }
       case "line-numbers":
         newval = newval !== 'false' && newval !== null;
         this.#lineNumbers = newval;
@@ -191,7 +164,7 @@ class ACode extends HTMLElement {
         break;
       case "palette":
         this.#palette = newval;
-        if(this.highlighter) this.highlighter.setPalette(newval);
+        if (this.highlighter) this.highlighter.setPalette(newval);
         this.#notify('palette', newval);
         break;
       case 'raw-mode':
@@ -199,47 +172,44 @@ class ACode extends HTMLElement {
         if (this.#connected) this.#update();
         break;
       case 'wrap':
-        this.#wrap = newval;
-        this.style.setProperty('--wrap', newval);
-        this.#notify('wrap', newval);
+        this.#wrap = newval ?? 'pre';
+        this.style.setProperty('--wrap', this.#wrap);
+        this.#notify('wrap', this.#wrap);
         break;
     }
   }
 
   /**
    * Called when the element is added to the document.
-   * Initializes Shadow DOM, observers, and content.
    */
   connectedCallback() {
     if (!this.shadowRoot.hasChildNodes()) {
-        this.shadowRoot.append(ACode.template.content.cloneNode(true));
+      this.shadowRoot.append(ACode.template.content.cloneNode(true));
     }
 
     this.#contentNode = this.shadowRoot.querySelector("#content");
     this.#lineNumberElem = this.shadowRoot.querySelector("#line-numbers");
     this.#abortController = new AbortController();
-    this.#observer = new MutationObserver(this.#update.bind(this));
-    const initialContent = this.resetSpaces(this.#getContent());
-    this.#lastContent = initialContent;
-    this.#contentNode.textContent = initialContent;
-    this.indent = this.#indent;
-    this.#setLineNumbers(this.#lineNumbers);
-    if (this.#highlight) this.#highlightCode();
+    this.#observer = new MutationObserver(() => this.#update());
+
+    this.style.setProperty("--indent", String(this.#indent));
+    this.#connected = true;
+    this.#update();
 
     this.#observer.observe(this, {
       childList: true,
       subtree: true,
       characterData: true
     });
-
-    this.#connected = true;
   }
 
   /**
    * Called when the element is removed from the document.
-   * Cleans up observers, timers, and highlighter instances.
    */
   disconnectedCallback() {
+    clearTimeout(this.#updateTimeout);
+    this.#updateId++;
+
     if (this.#abortController) {
       this.#abortController.abort();
       this.#abortController = null;
@@ -252,7 +222,7 @@ class ACode extends HTMLElement {
 
     this.#destroyHighlights();
     this.highlighter = null;
-    this.#palette = null;
+    this.#lastContent = null;
     this.#contentNode = null;
     this.#lineNumberElem = null;
     this.#connected = false;
@@ -260,24 +230,12 @@ class ACode extends HTMLElement {
 
   // --- Private ---
 
-  /**
-   * Decodes HTML entities by creating a temporary textarea.
-   *
-   * @private
-   * @param {string} html - The HTML string to decode.
-   * @returns {string} The decoded string.
-   */
   #convertHTML(html) {
     const elem = document.createElement("textarea");
     elem.innerHTML = html;
     return elem.value;
   }
 
-  /**
-   * Destroys the current highlighter instance and cleans up artifacts.
-   *
-   * @private
-   */
   #destroyHighlights() {
     if (!this.highlighter) return;
     try {
@@ -285,37 +243,55 @@ class ACode extends HTMLElement {
     } catch (error) {
       console.error(error);
     }
+    this.highlighter = null;
   }
 
-  /**
-   * Retrieves the raw content from the element.
-   * Prioritizes a child `<textarea>` if present, otherwise uses innerHTML.
-   *
-   * @private
-   * @returns {string} The raw content string.
-   */
+  async #fetchFile(url, encoding = "utf-8") {
+    const type = this.#fileType;
+
+    try {
+      const response = await fetch(url, { signal: this.#abortController?.signal });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error: ${response.status} ${response.statusText}`);
+      }
+
+      if (type === 'text') return await response.text();
+
+      const decoder = new TextDecoder(encoding, { fatal: false });
+      const raw = typeof response.blob === "function"
+        ? await response.blob()
+        : await response.arrayBuffer();
+
+      if (raw instanceof Blob) {
+        const buffer = await raw.arrayBuffer();
+        return decoder.decode(buffer);
+      }
+
+      if (raw instanceof ArrayBuffer || ArrayBuffer.isView(raw)) {
+        return decoder.decode(raw);
+      }
+
+      throw new Error("Unsupported file type");
+    } catch (error) {
+      if (error.name === 'AbortError') return null;
+      console.error("Failed to fetch file:", error);
+      return null;
+    }
+  }
+
   #getContent() {
-    // Check if the first child is a Textarea
     const child = this.firstElementChild;
     if (child && child.localName === 'textarea') {
-      const val = child.value;
-      return val.replace(/\\\//g, "/");
+      return child.value.replace(/\\\//g, "/");
     }
 
-    // Default get innerHTML and decode entities
     return this.#convertHTML(this.innerHTML);
   }
 
-  /**
-   * Initializes the syntax highlighter.
-   *
-   * @private
-   * @param {string|boolean} [syntax=this.#highlight] - The syntax language to highlight.
-   * @param {Object|null} [palette=this.palette] - The color palette to use.
-   */
   #highlightCode(syntax = this.#highlight, palette = this.palette) {
     if (!this.#contentNode) return;
-    if (this.highlighter) this.highlighter.destroy();
+    if (this.highlighter) this.#destroyHighlights();
     if (syntax === 'false' || syntax === false) return;
 
     this.highlighter = new Highlighter(this, syntax, palette);
@@ -327,19 +303,11 @@ class ACode extends HTMLElement {
 
       if (textNode) this.highlighter.highlight(textNode);
       this.#notify('highlight', this.#highlight);
-
     } catch (error) {
       console.error("Highlighting failed", error);
     }
   }
 
-  /**
-   * Notifies an external binder (e.g., `a-bind`) of property changes.
-   *
-   * @private
-   * @param {string} property - The property name.
-   * @param {*} value - The new value.
-   */
   #notify(property, value) {
     const binder = customElements.get('a-bind');
     if (binder) binder.update(this, property, value);
@@ -348,7 +316,6 @@ class ACode extends HTMLElement {
   /**
    * Normalizes indentation by removing common leading whitespace.
    *
-   * @private
    * @param {string} string - The code snippet to normalize.
    * @returns {string} The normalized code snippet.
    */
@@ -362,26 +329,15 @@ class ACode extends HTMLElement {
     string = string.replace(/\t/g, '  ');
 
     const lines = string.split("\n");
-
-    // Calculate the base indentation (from the first line)
     const firstLineMatch = lines[0].match(/^[ ]*/);
     const baseIndent = firstLineMatch ? firstLineMatch[0].length : 0;
 
     return lines.map(line => {
-      // Strip the base indentation
-      let cleanLine = line.replace(new RegExp(`^[ ]{0,${baseIndent}}`), '');
-
-      // Convert remaining leading spaces to tabs.
+      const cleanLine = line.replace(new RegExp(`^[ ]{0,${baseIndent}}`), '');
       return cleanLine.replace(/^[ ]+/g, (match) => '\t'.repeat(match.length));
     }).join("\n");
   }
 
-  /**
-   * Toggles inline display mode.
-   *
-   * @private
-   * @param {boolean} value - Whether the element should be inline.
-   */
   #setInline(value) {
     this.#inline = value;
 
@@ -395,148 +351,103 @@ class ACode extends HTMLElement {
     this.#notify('inline', this.#inline);
   }
 
-  /**
-   * Toggles line numbers.
-   *
-   * @private
-   * @param {boolean} value - Whether to show line numbers.
-   */
   #setLineNumbers(value) {
-    if (!this.#lineNumberElem) return;
+    if (!this.#lineNumberElem || !this.#contentNode) return;
 
     if (value === true) {
       const lines = this.#contentNode.textContent.split(/\n/).length;
-      const nums = Array.from({length: lines}, (_, i) => i + 1).join('\n');
+      const nums = Array.from({ length: lines }, (_, i) => i + 1).join('\n');
       this.#lineNumberElem.textContent = nums;
       this.inline = false;
     } else {
-      this.#lineNumberElem.innerHTML = "";
+      this.#lineNumberElem.textContent = "";
     }
 
     this.#notify('lineNumbers', value);
   }
 
-  /**
-   * Debounced update method that refreshes content and highlighting.
-   *
-   * @private
-   * @param {number} [delay=10] - Debounce delay in milliseconds.
-   */
   #update(delay = 10) {
     clearTimeout(this.#updateTimeout);
-    this.#updateTimeout = setTimeout(() => {
-      const rawContent = this.#getContent();
+    const updateId = ++this.#updateId;
+
+    this.#updateTimeout = setTimeout(async () => {
+      if (!this.#contentNode) return;
+
+      const rawContent = this.#file
+        ? (await this.#fetchFile(this.#file)) ?? ''
+        : this.#getContent();
+
+      if (!this.#contentNode || updateId !== this.#updateId) return;
+
       const newContent = this.#rawMode ? rawContent : this.resetSpaces(rawContent);
       if (newContent === this.#lastContent) return;
+
       this.#lastContent = newContent;
       this.#contentNode.textContent = newContent;
 
       if (this.highlighter) this.#destroyHighlights();
-      if (this.lineNumbers) this.#setLineNumbers(this.#lineNumbers);
+      if (this.#lineNumbers) this.#setLineNumbers(true);
 
       if (this.#highlight) {
-        requestAnimationFrame(() => this.#highlightCode());
+        requestAnimationFrame(() => {
+          if (this.#connected && this.#highlight) this.#highlightCode();
+        });
       }
     }, delay);
   }
 
-  // Getters & Setters
+  // --- Getters & Setters ---
 
-  /**
-   * Gets the inline state.
-   * @returns {boolean}
-   */
+  get file() { return this.#file; }
+  set file(value) {
+    if (value == null || value === '') this.removeAttribute('file');
+    else this.setAttribute('file', value);
+  }
+
+  get fileType() { return this.#fileType; }
+  set fileType(value) { this.setAttribute('file-type', value); }
+
   get inline() { return this.#inline; }
-
-  /**
-   * Sets the inline state.
-   * @param {boolean|string} value
-   */
   set inline(value) {
-    this.toggleAttribute('inline', value !== 'false' && value !== false);
+    this.toggleAttribute('inline', value !== 'false' && Boolean(value));
   }
 
-  /**
-   * Gets the indentation level (tab size).
-   * @returns {number}
-   */
   get indent() { return this.#indent; }
+  set indent(value) { this.setAttribute('indent', value); }
 
-  /**
-   * Sets the indentation level.
-   * @param {number} value
-   */
-  set indent(value) {
-    this.setAttribute('indent', value);
-  }
-
-  /**
-   * Gets the current syntax highlighting language.
-   * @returns {string|boolean}
-   */
   get highlight() { return this.#highlight; }
-
-  /**
-   * Sets the syntax highlighting language.
-   * @param {string|boolean} value
-   */
   set highlight(value) {
-    this.setAttribute('highlight', value);
+    if (value == null || value === false) this.removeAttribute('highlight');
+    else this.setAttribute('highlight', value);
   }
 
-  /**
-   * Gets the line number visibility state.
-   * @returns {boolean}
-   */
   get lineNumbers() { return this.#lineNumbers; }
-
-  /**
-   * Sets the line number visibility state.
-   * @param {boolean|string} value
-   */
   set lineNumbers(value) {
-    this.toggleAttribute('line-numbers', value !== 'false' && value !== false);
+    this.toggleAttribute('line-numbers', value !== 'false' && Boolean(value));
   }
 
-  /**
-   * Gets the current color palette.
-   * @returns {Object|null}
-   */
   get palette() { return this.#palette; }
-
-  /**
-   * Sets the color palette.
-   * @param {Object|string} value
-   */
   set palette(value) {
-    if (typeof value === 'object') {
-        value = JSON.stringify(value);
+    if (value == null) {
+      this.removeAttribute('palette');
+      return;
+    }
+    if (value instanceof Map) {
+      value = JSON.stringify([...value]);
+    } else if (typeof value === 'object') {
+      value = JSON.stringify(value);
     }
     this.setAttribute('palette', value);
   }
 
-  /**
-   * Gets/Sets rawMode
-   * When rawMode === true, resetSpaces() isn't called.
-   * This is helpful, for instance, when aligning content of a-code with content of a textarea.
-   */
-  get rawMode() { return this.#rawMode }
-  set rawMode(value) { this.toggleAttribute('raw-mode', !!value) }
+  get rawMode() { return this.#rawMode; }
+  set rawMode(value) { this.toggleAttribute('raw-mode', !!value); }
 
-  /**
-   * Gets the code content.
-   */
-  get value() { return this.#getContent() }
-
-  /**
-   * Sets the code content programmatically.
-   * @param {string} val
-   */
+  get value() { return this.#getContent(); }
   set value(val) {
     const newValue = val == null ? '' : String(val);
     if (this.#getContent() === newValue) return;
 
-    // check if a textarea exists
     const child = this.firstElementChild;
     if (child && child.localName === 'textarea') {
       child.value = newValue;
@@ -544,34 +455,22 @@ class ACode extends HTMLElement {
       this.textContent = newValue;
     }
 
-    // skip the debounce delay
     this.#update(0);
-
     this.#notify('value', newValue);
   }
 
-  /**
-   * Gets the whitespace wrapping mode.
-   * @returns {string}
-   */
   get wrap() { return this.#wrap; }
-
-  /**
-   * Sets the whitespace wrapping mode.
-   * @param {string} value
-   */
   set wrap(value) { this.setAttribute('wrap', value); }
 }
 
 /**
- * Manages syntax highlighting using the CSS Custom Highlight API.
- * Caches syntax definitions.
+ * Caches dynamically imported syntax definitions.
  * @type {Map<string, Object>}
  */
 const syntaxCache = new Map();
 
 /**
- * Handles the logic of syntax highlighting.
+ * Handles syntax highlighting using the CSS Custom Highlight API and CSS Custom Properties.
  *
  * @class Highlighter
  */
@@ -579,11 +478,18 @@ class Highlighter {
   /** @private */ #syntax = null;
   /** @private */ #defs = {};
   /** @private */ #id;
-  /** @private */ #palette;
+  /** @private */ #palette = new Map();
+  /** @private */ #hasCustomPalette = false;
   /** @private */ #style;
   /** @private */ #element;
   /** @private */ #textNode;
   /** @private */ #latestRequestId = 0;
+
+  /**
+   * Tracks CSS custom properties registered via `CSS.registerProperty`.
+   * @private
+   */
+  static #registeredProps = new Set();
 
   /**
    * Default regular expressions for syntax tokens.
@@ -603,7 +509,7 @@ class Highlighter {
   };
 
   /**
-   * Default color palette mapping token types to colors.
+   * Default fallback palette used when `--code-*` CSS custom properties are not set.
    * @private
    */
   #defaultPalette = new Map([
@@ -620,13 +526,10 @@ class Highlighter {
   ]);
 
   /**
-   * Creates an instance of Highlighter.
-   *
-   * @param {HTMLElement} element - The host element containing the code.
-   * @param {string} syntax - The syntax language identifier.
-   * @param {Object|string} palette - The color palette definition.
-   * @param {string} [id] - A unique identifier for the highlighter instance.
-   * @throws {Error} If the passed element is not an HTMLElement.
+   * @param {HTMLElement} element
+   * @param {string|Object} syntax
+   * @param {Map|Object|string|null} [palette]
+   * @param {string} [id]
    */
   constructor(element, syntax, palette, id) {
     if (!(element instanceof HTMLElement)) {
@@ -634,22 +537,18 @@ class Highlighter {
     }
     this.#element = element;
     this.#syntax = syntax;
-    this.setPalette(palette);
     this.#id = id || Math.random().toString(36).substring(2, 9);
+    this.#style = new CSSStyleSheet();
+    this.setPalette(palette);
 
-    this.#style = this.#createStyles();
-
-    // Attach styles to the component's shadow root to avoid global pollution
     const shadow = element.shadowRoot || element.attachShadow({ mode: 'open' });
     shadow.adoptedStyleSheets = [...shadow.adoptedStyleSheets, this.#style];
   }
 
   // --- Public Methods ---
 
-  /**
-   * Cleans up the highlighter, removing styles and references.
-   */
   destroy() {
+    this.#latestRequestId++;
     this.#deleteCssHighlights();
 
     if (this.#element && this.#element.shadowRoot) {
@@ -662,15 +561,15 @@ class Highlighter {
   }
 
   /**
-   * Performs the syntax highlighting on the specified text node.
+   * Performs syntax highlighting on the specified text node.
    *
    * @async
-   * @param {Node} textNode - The text node containing the code.
+   * @param {Node} textNode
    */
   async highlight(textNode) {
     if (textNode && textNode.nodeType !== Node.TEXT_NODE) {
-      if(textNode.childNodes.length > 0) {
-         textNode = Array.from(textNode.childNodes).find(n => n.nodeType === Node.TEXT_NODE);
+      if (textNode.childNodes.length > 0) {
+        textNode = Array.from(textNode.childNodes).find(n => n.nodeType === Node.TEXT_NODE);
       }
       if (!textNode) textNode = document.createTextNode("");
     }
@@ -679,8 +578,9 @@ class Highlighter {
     const currentRequestId = ++this.#latestRequestId;
     const defs = await this.#getSyntaxDefs(this.#syntax);
 
-    if (currentRequestId !== this.#latestRequestId) return;
+    if (currentRequestId !== this.#latestRequestId || !this.#element || !this.#textNode) return;
     this.#defs = defs;
+    this.#updateStyles();
 
     try {
       this.#doHighlights(this.#defs, this.#textNode);
@@ -690,46 +590,40 @@ class Highlighter {
   }
 
   /**
-   * Updates the color palette and regenerates styles.
+   * Updates custom palette overrides.
+   * Passing `null` or `'default'` removes `:host` overrides so external `--code-*` CSS custom properties inherit freely.
    *
-   * @param {Map|string} palette - The new palette configuration.
+   * @param {Map|Object|string|null} palette
    */
   setPalette(palette) {
-    let map;
+    let map = new Map();
+    let hasCustom = false;
+
     if (palette instanceof Map) {
       map = palette;
-    } else if (typeof palette === 'string') {
-        if (palette === 'default') {
-            map = this.#defaultPalette;
-        } else {
-            try {
-                map = new Map(JSON.parse(palette));
-            } catch (e) {
-                console.warn("Invalid palette JSON string, using default.", this.#element);
-                map = this.#defaultPalette;
-            }
-        }
-    } else {
-        map = this.#defaultPalette;
+      hasCustom = true;
+    } else if (palette && typeof palette === 'object') {
+      map = new Map(Object.entries(palette));
+      hasCustom = true;
+    } else if (typeof palette === 'string' && palette !== '' && palette !== 'default') {
+      try {
+        const parsed = JSON.parse(palette);
+        map = Array.isArray(parsed)
+          ? new Map(parsed)
+          : new Map(Object.entries(parsed));
+        hasCustom = true;
+      } catch (e) {
+        console.warn("Invalid palette JSON string, using default.", this.#element);
+      }
     }
 
     this.#palette = map;
-
-    if (this.#style) {
-        const newSheet = this.#createStyles();
-        this.#style.replaceSync(newSheet.cssRules[0]?.cssText ? Array.from(newSheet.cssRules).map(r=>r.cssText).join(' ') : '');
-    }
+    this.#hasCustomPalette = hasCustom;
+    this.#updateStyles();
   }
 
-  // --- Private Methods
+  // --- Private Methods ---
 
-  /**
-   * Creates a CSS Highlight for a specific token type and set of ranges.
-   *
-   * @private
-   * @param {Set<Range>} ranges - The ranges to highlight.
-   * @param {string} key - The token type key (e.g., 'keyword').
-   */
   #applyHighlight(ranges, key) {
     if (!ranges || ranges.size === 0) return;
     const highlightName = `${key}-${this.#id}`;
@@ -737,26 +631,37 @@ class Highlighter {
     CSS.highlights.set(highlightName, highlight);
   }
 
-  /**
-   * Generates the CSSStyleSheet for the current palette.
-   *
-   * @private
-   * @returns {CSSStyleSheet}
-   */
-  #createStyles() {
-    const sheet = new CSSStyleSheet();
-    let rules = "";
-    this.#palette.forEach((color, key) => {
-      const highlightName = `${key}-${this.#id}`;
-      rules += `::highlight(${highlightName}) { color: ${color}; } `;
-    });
-    sheet.replaceSync(rules);
-    return sheet;
+  #buildStyleText() {
+    const keys = new Set([
+      ...this.#defaultPalette.keys(),
+      ...this.#palette.keys(),
+      ...Object.keys(this.#defs || {})
+    ]);
+
+    let hostCustomVars = '';
+    let resolvedVars = '';
+    let highlightRules = '';
+
+    for (const key of keys) {
+      const publicVar = `--code-${key}`;
+      const internalVar = `--_hl-${key}`;
+      this.#ensureRegisteredProperty(internalVar);
+
+      if (this.#hasCustomPalette && this.#palette.has(key)) {
+        hostCustomVars += `${publicVar}: ${this.#formatColor(this.#palette.get(key))}; `;
+      }
+
+      const fallback = this.#defaultPalette.get(key) ?? 'currentColor';
+      resolvedVars += `${internalVar}: var(${publicVar}, ${fallback}); `;
+      highlightRules += `::highlight(${key}-${this.#id}) { color: var(${internalVar}); } `;
+    }
+
+    // Only emit `--code-*` on `:host` when an explicit `palette` attribute/property is set;
+    // otherwise `--code-*` inherits cleanly from `:root`, `.dark`, or `a-code` rules.
+    const hostRule = hostCustomVars ? `:host { ${hostCustomVars}} ` : '';
+    return `${hostRule}:host, #content { ${resolvedVars}} ${highlightRules}`;
   }
 
-  /**
-   * Removes all CSS Custom Highlights associated with this instance.
-   */
   #deleteCssHighlights() {
     if (!this.#defs) return;
     for (const key of Object.keys(this.#defs)) {
@@ -765,14 +670,6 @@ class Highlighter {
     }
   }
 
-  /**
-   * Applies highlights to the text node based on the syntax object.
-   *
-   * @private
-   * @param {Object} syntaxObj - The syntax definitions.
-   * @param {Node} textNode - The text node to highlight.
-   * @returns {number} The size of the CSS highlights set.
-   */
   #doHighlights(syntaxObj, textNode) {
     if (textNode.nodeType !== Node.TEXT_NODE) return 0;
 
@@ -802,19 +699,37 @@ class Highlighter {
     return CSS.highlights.size;
   }
 
-  /**
-   * Retrieves syntax definitions, loading them dynamically if necessary.
-   *
-   * @private
-   * @param {string|Object} syntax - The syntax identifier or definition object.
-   * @returns {Promise<Object>} The syntax definition object.
-   */
+  #ensureRegisteredProperty(varName) {
+    if (Highlighter.#registeredProps.has(varName)) return;
+    Highlighter.#registeredProps.add(varName);
+
+    if (typeof CSS === 'undefined' || typeof CSS.registerProperty !== 'function') return;
+
+    try {
+      CSS.registerProperty({
+        name: varName,
+        syntax: '<color>',
+        inherits: true,
+        initialValue: '#000000'
+      });
+    } catch {
+      // Property already registered
+    }
+  }
+
+  #formatColor(value) {
+    if (value && typeof value === 'object' && 'light' in value && 'dark' in value) {
+      return `light-dark(${value.light}, ${value.dark})`;
+    }
+    return String(value);
+  }
+
   async #getSyntaxDefs(syntax) {
     if (!syntax || syntax === 'html') return this.#defaultSyntaxDefs;
 
     if (typeof syntax === "object") {
-        syntaxCache.set("custom", syntax);
-        return syntax;
+      syntaxCache.set("custom", syntax);
+      return syntax;
     }
 
     if (syntaxCache.has(syntax)) {
@@ -835,15 +750,6 @@ class Highlighter {
     }
   }
 
-  /**
-   * Finds all matches for a regex in a string and creates Ranges.
-   *
-   * @private
-   * @param {RegExp} regex - The regular expression to match.
-   * @param {string} string - The text content.
-   * @param {Node} node - The text node.
-   * @returns {Set<Range>} A set of Range objects.
-   */
   #setRanges(regex, string, node) {
     const ranges = new Set();
     const matches = string.matchAll(regex);
@@ -858,6 +764,11 @@ class Highlighter {
       } catch (e) { /* ignore range errors */ }
     }
     return ranges;
+  }
+
+  #updateStyles() {
+    if (!this.#style) return;
+    this.#style.replaceSync(this.#buildStyleText());
   }
 }
 
